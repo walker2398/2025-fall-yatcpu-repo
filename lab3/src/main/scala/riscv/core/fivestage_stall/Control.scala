@@ -39,5 +39,20 @@ class Control extends Module {
 
   io.pc_stall := false.B
   io.if2id_stall := false.B
+  val hazardEx = io.reg_write_enable_ex && (io.rd_ex =/= 0.U) && (io.rd_ex === io.rs1_id || io.rd_ex === io.rs2_id)
+  val hazardMem = io.reg_write_enable_mem && (io.rd_mem =/= 0.U) && (io.rd_mem === io.rs1_id || io.rd_mem === io.rs2_id)
+  when(io.jump_flag){
+    io.if2id_flush := 1.B
+    io.id2ex_flush := 1.B
+  }.elsewhen(hazardEx || hazardMem){
+    io.pc_stall := 1.B
+    io.if2id_stall := 1.B
+    io.id2ex_flush := 1.B
+  }
+  // Jump taken in EX? Flush IF2ID and ID2EX. Both younger instructions are on the wrong path,
+  // so any dependency detected in ID can be ignored on this cycle.
+  // ID needs a register that EX or MEM will write? Hold PC and IF2ID to keep the consumer in ID.
+  // Flush ID2EX to send a bubble into EX while the producer keeps moving toward WB.
+  // Once the producer reaches WB, the register file gives ID the value being written that cycle.
   // Lab3(Stall) End
 }

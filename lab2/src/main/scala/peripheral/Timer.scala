@@ -34,5 +34,28 @@ class Timer extends Module {
   io.debug_enabled := enabled
 
   //lab2(CLINTCSR)
-  //finish the read-write for count,limit,enabled. And produce appropriate signal_interrupt
+  //defaults first?
+  io.bundle.read_data := 0.U(Parameters.DataWidth)
+  io.signal_interrupt := 0.B
+
+  //mmio
+  when(io.bundle.address === 0x8.U){
+    when(io.bundle.write_enable){
+      enabled := io.bundle.write_data
+    }
+    io.bundle.read_data := enabled  
+  }.elsewhen(io.bundle.address === 0x4.U){
+    when(io.bundle.write_enable){
+      limit := io.bundle.write_data
+    }
+    io.bundle.read_data := limit
+  }
+  count := count + 1.U
+  when(count >= limit){
+    when(enabled){
+    io.signal_interrupt := 1.B
+    }
+    count := 0.U(32.W)
+  }
 }
+

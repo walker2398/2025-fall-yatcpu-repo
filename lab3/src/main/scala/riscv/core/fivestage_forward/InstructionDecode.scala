@@ -159,6 +159,16 @@ class InstructionDecode extends Module {
   // Lab3(Forward) ID rs
   io.regs_reg1_read_address := rs1
   io.regs_reg2_read_address := rs2
+  io.regs_reg2_read_address := Mux(
+    opcode === InstructionTypes.I || opcode === InstructionTypes.L,
+    0x0.U(Parameters.PhysicalRegisterAddrWidth),
+    rs2
+  )
+  io.regs_reg1_read_address := Mux(
+    opcode === Instructions.jal || opcode === Instructions.lui || opcode === Instructions.auipc,
+    0x0.U(Parameters.PhysicalRegisterAddrWidth),
+    rs1
+  )
   // Lab3(Forward) ID rs End
   io.ex_immediate := MuxLookup(
     opcode,
@@ -197,8 +207,16 @@ class InstructionDecode extends Module {
     )
   )
   // Lab3(Forward) ID rd
-  io.ex_reg_write_enable := false.B
-  io.ex_reg_write_address := rd
+  io.ex_reg_write_enable := Mux(
+    opcode === InstructionTypes.B || opcode === InstructionTypes.S,
+    0.B,
+    1.B
+  )
+  io.ex_reg_write_address := Mux(
+     opcode === InstructionTypes.B || opcode === InstructionTypes.S,
+     0x0.U(Parameters.PhysicalRegisterAddrWidth),
+     rd
+  )
   // Lab3(Forward) ID rd End
   io.ex_csr_address := io.instruction(31, 20)
   io.ex_csr_write_enable := (opcode === Instructions.csr) && (

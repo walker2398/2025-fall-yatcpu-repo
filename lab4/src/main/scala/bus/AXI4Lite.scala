@@ -17,7 +17,6 @@ package bus
 import chisel3._
 import chisel3.experimental.ChiselEnum
 import chisel3.util._
-import riscv.Parameters
 
 object AXI4Lite {
   val protWidth = 3
@@ -101,7 +100,7 @@ class AXI4LiteSlaveBundle(addrWidth: Int, dataWidth: Int) extends Bundle {
   val read_valid = Input(Bool())            // indicates if read_data is valid, asserts for ONLY 1 cycle for each item.
   val write = Output(Bool())                // tell slave device to write
   val write_data = Output(UInt(dataWidth.W))
-  val write_strobe = Output(Vec(Parameters.WordSize, Bool()))
+  val write_strobe = Output(Vec(dataWidth / 8, Bool()))
   // NOTE: for simplicity, we assume write to slave device always succeeds, `write_valid` currently not present
 }
 
@@ -112,7 +111,7 @@ class AXI4LiteMasterBundle(addrWidth: Int, dataWidth: Int) extends Bundle {
   val write = Input(Bool())                 // request a write transaction
   val read_data = Output(UInt(dataWidth.W))
   val write_data = Input(UInt(dataWidth.W))
-  val write_strobe = Input(Vec(Parameters.WordSize, Bool()))
+  val write_strobe = Input(Vec(dataWidth / 8, Bool()))
 
   val busy = Output(Bool())                 // if busy, master is not ready to accept new transactions
   val read_valid = Output(Bool())           // indicates read transaction done successfully and asserts for ONLY 1 cycle.
@@ -131,7 +130,7 @@ class AXI4LiteSlave(addrWidth: Int, dataWidth: Int) extends Module {
   })
   val state = RegInit(AXI4LiteStates.Idle)
 
-  val addr = RegInit(0.U(dataWidth.W))
+  val addr = RegInit(0.U(addrWidth.W))
   io.bundle.address := addr
 
   // read signals
@@ -153,7 +152,7 @@ class AXI4LiteSlave(addrWidth: Int, dataWidth: Int) extends Module {
   io.bundle.write := write
   val write_data = RegInit(0.U(dataWidth.W))
   io.bundle.write_data := write_data
-  val write_strobe = RegInit(VecInit(Seq.fill(Parameters.WordSize)(false.B)))
+  val write_strobe = RegInit(VecInit(Seq.fill(dataWidth / 8)(false.B)))
   io.bundle.write_strobe := write_strobe
 
   val AWREADY = RegInit(false.B)
@@ -169,27 +168,64 @@ class AXI4LiteSlave(addrWidth: Int, dataWidth: Int) extends Module {
 
   switch(state) {
     is (AXI4LiteStates.Idle) {
-      
+      when(io.channels.read_address_channel.ARVALID) {
+        state := AXI4LiteStates.ReadAddr
+        ARREADY := true.B
+      }.elsewhen(io.channels.write_address_channel.AWVALID) {
+        state := AXI4LiteStates.WriteAddr
+        AWREADY := true.B
+      }
     }
 
     is (AXI4LiteStates.ReadAddr) {
-      
+      when(io.channels.read_address_channel.ARVALID && ARREADY) {
+        addr := io.channels.read_address_channel.ARADDR
+        ARREADY := false.B
+        read := true.B
+      }
+      when(read && io.bundle.read_valid) {
+        read_data := io.bundle.read_data
+        read := false.B
+        RVALID := true.B
+        state := AXI4LiteStates.ReadData
+      }
     }
 
-    is (AXI4LiteStates.ReadData) {  
-      
+    is (AXI4LiteStates.ReadData) {
+      when(RVALID && io.channels.read_data_channel.RREADY) {
+        RVALID := false.B
+        state := AXI4LiteStates.Idle
+      }
     }
 
     is (AXI4LiteStates.WriteAddr) {
-      
+      when(io.channels.write_address_channel.AWVALID && AWREADY) {
+        addr := io.channels.write_address_channel.AWADDR
+        AWREADY := false.B
+        WREADY := true.B
+        state := AXI4LiteStates.WriteData
+      }
     }
 
     is (AXI4LiteStates.WriteData) {
-      
+      val data = io.channels.write_data_channel
+      when(data.WVALID && WREADY) {
+        write_data := data.WDATA
+        write_strobe := VecInit(data.WSTRB.asBools)
+        WREADY := false.B
+        write := true.B
+        state := AXI4LiteStates.WriteResp
+      }
     }
 
     is (AXI4LiteStates.WriteResp) {
-      
+      write := false.B
+      when(write) {
+        BVALID := true.B
+      }.elsewhen(BVALID && io.channels.write_response_channel.BREADY) {
+        BVALID := false.B
+        state := AXI4LiteStates.Idle
+      }
     }
   }
 
@@ -204,7 +240,7 @@ class AXI4LiteMaster(addrWidth: Int, dataWidth: Int) extends Module {
   val state = RegInit(AXI4LiteStates.Idle)
   io.bundle.busy := state =/= AXI4LiteStates.Idle
 
-  val addr = RegInit(0.U(dataWidth.W))  // address to read/write
+  val addr = RegInit(0.U(addrWidth.W))
   io.channels.read_address_channel.ARADDR := addr
   io.channels.write_address_channel.AWADDR := addr
 
@@ -227,7 +263,7 @@ class AXI4LiteMaster(addrWidth: Int, dataWidth: Int) extends Module {
   io.bundle.write_valid := write_valid
   val write_data = RegInit(0.U(dataWidth.W))
   io.channels.write_data_channel.WDATA := write_data
-  val write_strobe = RegInit(VecInit(Seq.fill(Parameters.WordSize)(false.B)))
+  val write_strobe = RegInit(VecInit(Seq.fill(dataWidth / 8)(false.B)))
   io.channels.write_data_channel.WSTRB := write_strobe.asUInt
 
   val AWVALID = RegInit(false.B)
@@ -238,35 +274,68 @@ class AXI4LiteMaster(addrWidth: Int, dataWidth: Int) extends Module {
   io.channels.write_response_channel.BREADY := BREADY
 
   io.channels.write_address_channel.AWPROT := 0.U
-  
-
   // lab4(bus): master
+  read_valid := false.B
+  write_valid := false.B
+
   switch(state) {
     is (AXI4LiteStates.Idle) {
-      
+      when(io.bundle.write) {
+        addr := io.bundle.address
+        write_data := io.bundle.write_data
+        write_strobe := io.bundle.write_strobe
+        AWVALID := true.B
+        WVALID := true.B
+        state := AXI4LiteStates.WriteAddr
+      }.elsewhen(io.bundle.read) {
+        addr := io.bundle.address
+        ARVALID := true.B
+        state := AXI4LiteStates.ReadAddr
+      }
     }
 
     is (AXI4LiteStates.ReadAddr) {
-      
+      when(ARVALID && io.channels.read_address_channel.ARREADY) {
+        ARVALID := false.B
+        RREADY := true.B
+        state := AXI4LiteStates.ReadData
+      }
     }
 
     is (AXI4LiteStates.ReadData) {
-      
+      val response = io.channels.read_data_channel
+      when(RREADY && response.RVALID) {
+        read_data := response.RDATA
+        read_valid := true.B
+        RREADY := false.B
+        state := AXI4LiteStates.Idle
+      }
     }
 
     is (AXI4LiteStates.WriteAddr) {
-      
-    }
+      val addressReady = io.channels.write_address_channel.AWREADY
+      val dataReady = io.channels.write_data_channel.WREADY
+      when(AWVALID && addressReady) {
+        AWVALID := false.B
+      }
+      when(WVALID && dataReady) {
+        WVALID := false.B
+      }
 
-    is (AXI4LiteStates.WriteData) {
-      
+      // Each VALID stays high until its own handshake, in either order.
+      when((!AWVALID || addressReady) && (!WVALID || dataReady)) {
+        BREADY := true.B
+        state := AXI4LiteStates.WriteResp
+      }
     }
 
     is (AXI4LiteStates.WriteResp) {
-      
+      when(BREADY && io.channels.write_response_channel.BVALID) {
+        BREADY := false.B
+        write_valid := true.B
+        state := AXI4LiteStates.Idle
+      }
     }
-
-    
   }
   // lab4(bus): master End
 }

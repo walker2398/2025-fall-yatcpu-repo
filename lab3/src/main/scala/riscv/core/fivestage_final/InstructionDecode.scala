@@ -173,6 +173,16 @@ class InstructionDecode extends Module {
   // Lab3(Final) ID rs
   io.regs_reg1_read_address := rs1
   io.regs_reg2_read_address := rs2
+  io.regs_reg2_read_address := Mux(
+    opcode === InstructionTypes.I || opcode === InstructionTypes.L || opcode === Instructions.csr,
+    0x0.U(Parameters.PhysicalRegisterAddrWidth),
+    rs2
+  )
+  io.regs_reg1_read_address := Mux(
+    opcode === Instructions.jal || opcode === Instructions.lui || opcode === Instructions.auipc,
+    0x0.U(Parameters.PhysicalRegisterAddrWidth),
+    rs1
+  )
   // Lab3(Final) ID rs End
   io.ex_immediate := MuxLookup(
     opcode,
@@ -213,6 +223,16 @@ class InstructionDecode extends Module {
   // Lab3(Final) ID rd
   io.ex_reg_write_enable := false.B
   io.ex_reg_write_address := rd
+  io.ex_reg_write_enable := Mux(
+    opcode === InstructionTypes.B || opcode === InstructionTypes.S,
+    0.B,
+    1.B
+  )
+  io.ex_reg_write_address := Mux(
+     opcode === InstructionTypes.B || opcode === InstructionTypes.S,
+     0x0.U(Parameters.PhysicalRegisterAddrWidth),
+     rd
+  )
   // Lab3(Final) ID rd End
   io.ex_csr_address := io.instruction(31, 20)
   io.ex_csr_write_enable := (opcode === Instructions.csr) && (
@@ -227,5 +247,54 @@ class InstructionDecode extends Module {
   io.clint_jump_address := 0.U
   io.if_jump_flag := false.B
   io.if_jump_address := 0.U
+  val reg1_data = Mux(
+    io.reg1_forward === ForwardingType.ForwardFromMEM,
+    io.forward_from_mem,
+    Mux(
+      io.reg1_forward === ForwardingType.ForwardFromWB,
+      io.forward_from_wb,
+      io.reg1_data
+    )
+  )
+  val reg2_data = Mux(
+    io.reg2_forward === ForwardingType.ForwardFromMEM,
+    io.forward_from_mem,
+    Mux(
+      io.reg2_forward === ForwardingType.ForwardFromWB,
+      io.forward_from_wb,
+      io.reg2_data
+    )
+  )
+  val b_jump = (opcode === InstructionTypes.B) && MuxLookup(
+      funct3,
+      false.B,
+      IndexedSeq(
+        InstructionsTypeB.beq -> (reg1_data === reg2_data),
+        InstructionsTypeB.bne -> (reg1_data =/= reg2_data),
+        InstructionsTypeB.blt -> (reg1_data.asSInt < reg2_data.asSInt),
+        InstructionsTypeB.bge -> (reg1_data.asSInt >= reg2_data.asSInt),
+        InstructionsTypeB.bltu -> (reg1_data.asUInt < reg2_data.asUInt),
+        InstructionsTypeB.bgeu -> (reg1_data.asUInt >= reg2_data.asUInt)
+      )
+    )
+  val instruction_jump_flag = (opcode === Instructions.jal) ||
+    (opcode === Instructions.jalr) || b_jump
+  io.clint_jump_flag := instruction_jump_flag
+  when(opcode === InstructionTypes.B || opcode === Instructions.jal || 
+  opcode === Instructions.jalr){
+    io.ctrl_jump_instruction := 1.B
+  }
+  io.if_jump_flag := io.interrupt_assert || instruction_jump_flag
+  when(opcode === Instructions.jal){
+    io.clint_jump_address := io.instruction_address + io.ex_immediate
+  }.elsewhen(opcode === Instructions.jalr){
+    io.clint_jump_address := reg1_data + io.ex_immediate
+  }.elsewhen(b_jump){
+    io.clint_jump_address := io.instruction_address + io.ex_immediate
+  }
+  io.if_jump_address := Mux(io.interrupt_assert,
+    io.interrupt_handler_address,
+    io.clint_jump_address
+  )
   // Lab3(Final) End
 }

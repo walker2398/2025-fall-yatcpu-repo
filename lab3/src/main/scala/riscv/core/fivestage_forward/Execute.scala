@@ -61,8 +61,24 @@ class Execute extends Module {
   alu.io.func := alu_ctrl.io.alu_funct
 
   // Lab3(Forward)
-  val reg1_data = 0.U
-  val reg2_data = 0.U
+  val reg1_data = Mux(
+    io.reg1_forward === ForwardingType.ForwardFromMEM,
+    io.forward_from_mem,
+    Mux(
+      io.reg1_forward === ForwardingType.ForwardFromWB,
+      io.forward_from_wb,
+      io.reg1_data
+    )
+  )
+  val reg2_data = Mux(
+    io.reg2_forward === ForwardingType.ForwardFromMEM,
+    io.forward_from_mem,
+    Mux(
+      io.reg2_forward === ForwardingType.ForwardFromWB,
+      io.forward_from_wb,
+      io.reg2_data
+    )
+  )
   // Lab3(Forward) End
 
   alu.io.op1 := Mux(

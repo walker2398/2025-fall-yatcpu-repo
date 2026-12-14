@@ -71,13 +71,16 @@ class CSR extends Module {
   io.debug_reg_read_data := MuxLookup(io.debug_reg_read_address, 0.U,regLUT)
 
   //lab2(CLINTCSR)
-  //what data should be passed from csr to clint (Note: what should clint see is the next state of the CPU)
-  /*
-  io.clint_access_bundle.mstatus :=
-  io.clint_access_bundle.mtvec :=
-  io.clint_access_bundle.mcause :=
-  io.clint_access_bundle.mepc :=
-  */
+  io.clint_access_bundle.mepc := mepc
+  //bypass
+  io.clint_access_bundle.mstatus := mstatus
+  when(io.reg_write_enable_id && io.reg_write_address_id === CSRRegister.MSTATUS){
+    io.clint_access_bundle.mstatus := io.reg_write_data_ex
+  }
+  io.clint_access_bundle.mcause := mcause
+  io.clint_access_bundle.mtvec := mtvec
+  
+
 
   when(io.clint_access_bundle.direct_write_enable) {
     mstatus := io.clint_access_bundle.mstatus_write_data

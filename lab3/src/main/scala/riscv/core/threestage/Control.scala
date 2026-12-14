@@ -18,5 +18,20 @@ import chisel3._
 
 class Control extends Module {
   // Lab3(ThreeStage)
+  val io = IO(new Bundle{
+    val jump_flag = Input(Bool())
+    //val jump_address = Input(Parameters.AddrWidth)
+    val if_flush = Output(Bool())
+    val id_flush = Output(Bool())
+  })
+  //defaults
+  io.if_flush := 0.B
+  io.id_flush := 0.B
+
+  when(io.jump_flag === 1.B){
+    io.if_flush := 1.B
+    io.id_flush := 1.B
+  }
+
   // Lab3(ThreeStage) End
 }

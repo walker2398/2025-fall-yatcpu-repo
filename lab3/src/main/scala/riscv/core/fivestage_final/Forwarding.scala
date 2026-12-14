@@ -41,9 +41,40 @@ class Forwarding extends Module {
   })
 
   // Lab3(Final)
-  io.reg1_forward_id := 0.U
-  io.reg2_forward_id := 0.U
+
   io.reg1_forward_ex := 0.U
   io.reg2_forward_ex := 0.U
+  val memWrites = io.reg_write_enable_mem && (io.rd_mem =/= 0.U)
+  val wbWrites = io.reg_write_enable_wb && (io.rd_wb =/= 0.U)
+  io.reg1_forward_ex := ForwardingType.NoForward
+  io.reg2_forward_ex := ForwardingType.NoForward
+
+  when(memWrites && (io.rd_mem === io.rs1_ex)) {
+    io.reg1_forward_ex := ForwardingType.ForwardFromMEM
+  }.elsewhen(wbWrites && (io.rd_wb === io.rs1_ex)) {
+    io.reg1_forward_ex := ForwardingType.ForwardFromWB
+  }
+
+  when(memWrites && (io.rd_mem === io.rs2_ex)) {
+    io.reg2_forward_ex := ForwardingType.ForwardFromMEM
+  }.elsewhen(wbWrites && (io.rd_wb === io.rs2_ex)) {
+    io.reg2_forward_ex := ForwardingType.ForwardFromWB
+  }
+
+  io.reg1_forward_id := ForwardingType.NoForward
+  io.reg2_forward_id := ForwardingType.NoForward
+
+  when(memWrites && (io.rd_mem === io.rs1_id)) {
+    io.reg1_forward_id := ForwardingType.ForwardFromMEM
+  }.elsewhen(wbWrites && (io.rd_wb === io.rs1_id)) {
+    io.reg1_forward_id := ForwardingType.ForwardFromWB
+  }
+
+  when(memWrites && (io.rd_mem === io.rs2_id)) {
+    io.reg2_forward_id := ForwardingType.ForwardFromMEM
+  }.elsewhen(wbWrites && (io.rd_wb === io.rs2_id)) {
+    io.reg2_forward_id := ForwardingType.ForwardFromWB
+  }
+  //
   // Lab3(Final) End
 }

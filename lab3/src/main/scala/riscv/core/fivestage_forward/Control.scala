@@ -36,5 +36,20 @@ class Control extends Module {
   io.id2ex_flush := false.B
   io.pc_stall := false.B
   io.if2id_stall := false.B
+
+  val hazardMem = io.memory_read_enable_ex && (io.rd_ex =/= 0.U) && (io.rd_ex === io.rs1_id || io.rd_ex === io.rs2_id)
+  when(io.jump_flag){
+    io.if2id_flush := 1.B
+    io.id2ex_flush := 1.B
+  }.elsewhen(hazardMem){
+    io.pc_stall := 1.B
+    io.if2id_stall := 1.B
+    io.id2ex_flush := 1.B
+  }
+  // Jump taken in EX? Flush IF2ID and ID2EX. The instructions in IF and ID are on the wrong path.
+  // ID needs the ALU result now being computed in EX? Next cycle MEM can forward it to EX.
+  // ID needs the result of a load in EX? EX has only the address. Hold PC and IF2ID for one cycle
+  // and flush ID2EX. The load goes through MEM while the bubble is in EX.
+  // When the consumer reaches EX one cycle later, WB can forward the loaded value.
   // Lab3(Forward) End
 }

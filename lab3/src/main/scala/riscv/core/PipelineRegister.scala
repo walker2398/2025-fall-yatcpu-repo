@@ -15,6 +15,7 @@
 package riscv.core
 
 import chisel3._
+import chisel3.util._
 import riscv.Parameters
 
 class PipelineRegister(width: Int = Parameters.DataBits, defaultValue: UInt = 0.U) extends Module {
@@ -25,6 +26,12 @@ class PipelineRegister(width: Int = Parameters.DataBits, defaultValue: UInt = 0.
     val out = Output(UInt(width.W))
   })
   // Lab3(PipelineRegister)
-  io.out := 0.U
+  val reg = RegInit(UInt(width.W),0.U)
+  when(io.flush){
+    reg := defaultValue
+  }.elsewhen(io.stall === 0.B){
+    reg := io.in
+  }
+  io.out := reg
   // Lab3(PipelineRegister) End
 }

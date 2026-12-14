@@ -17,6 +17,7 @@ package riscv.core
 import chisel3._
 import chisel3.util.MuxLookup
 import riscv.Parameters
+import chisel3.util.Cat
 
 object InterruptCode {
   val None = 0x0.U(8.W)
@@ -66,24 +67,61 @@ class CLINT extends Module {
     io.instruction_address + 4.U,
   )
   //lab2(CLINTCSR)
-  /*
-  val interrupt_enable =
+  //default values
+  io.interrupt_assert := 0.B
+  io.csr_bundle.direct_write_enable := 0.B
+  io.csr_bundle.mepc_write_data := io.csr_bundle.mepc
+  io.csr_bundle.mstatus_write_data := io.csr_bundle.mstatus
+  io.csr_bundle.mcause_write_data := io.csr_bundle.mcause
+  io.interrupt_handler_address := io.csr_bundle.mtvec
+  when(io.interrupt_flag.orR && io.csr_bundle.mstatus(3)){
+    io.csr_bundle.direct_write_enable := 1.B
+    io.interrupt_assert := 1.B
 
-  when(io.interrupt_flag =/= InterruptStatus.None && interrupt_enable) {
-    io.csr_bundle.mstatus_write_data :=
-    io.csr_bundle.mepc_write_data :=
-    io.csr_bundle.mcause_write_data :=
-    io.csr_bundle.direct_write_enable :=
-    io.interrupt_assert :=
-    io.interrupt_handler_address :=
+    io.csr_bundle.mstatus_write_data := Cat(
+      io.csr_bundle.mstatus(Parameters.DataBits - 1 , 8),
+      io.csr_bundle.mstatus(3),
+      io.csr_bundle.mstatus(6,4),
+      0.U(1.W),
+      io.csr_bundle.mstatus(2,0)
+    )
+    io.csr_bundle.mepc_write_data := instruction_address
+    io.csr_bundle.mcause_write_data := Mux(
+      io.interrupt_flag === 1.U,
+      0x80000007L.U(Parameters.DataWidth),
+      0x8000000BL.U(Parameters.DataWidth)
+    )
+
+    
+    io.interrupt_handler_address := io.csr_bundle.mtvec
+
+  }.elsewhen(io.instruction === InstructionsEnv.ecall || 
+  io.instruction === InstructionsEnv.ebreak){
+    io.interrupt_assert := 1.B
+    io.interrupt_handler_address := io.csr_bundle.mtvec
+    io.csr_bundle.direct_write_enable := 1.B
+    io.csr_bundle.mepc_write_data := instruction_address
+    io.csr_bundle.mstatus_write_data := Cat(
+      io.csr_bundle.mstatus(Parameters.DataBits - 1 , 8),
+      io.csr_bundle.mstatus(3),
+      io.csr_bundle.mstatus(6,4),
+      0.U(1.W),
+      io.csr_bundle.mstatus(2,0)
+    )
+    io.csr_bundle.mcause_write_data := Mux(
+      io.instruction === InstructionsEnv.ecall,
+      0xB.U(Parameters.DataWidth),
+      0x3.U(Parameters.DataWidth)
+    )
+
+  }.elsewhen(io.instruction === InstructionsRet.mret){
+    io.csr_bundle.direct_write_enable := 1.B
+    io.csr_bundle.mstatus_write_data := Cat(
+      io.csr_bundle.mstatus(Parameters.DataBits  - 1,4),
+      io.csr_bundle.mstatus(7),
+      io.csr_bundle.mstatus(2,0)
+    )
+    io.interrupt_assert := 1.B
+    io.interrupt_handler_address := io.csr_bundle.mepc
   }
-  .elsewhen(io.instruction === InstructionsEnv.ebreak || io.instruction === InstructionsEnv.ecall) {
-    ......
-  }
-  .elsewhen(io.instruction === InstructionsRet.mret) {
-    ......
-  }.otherwise {
-    ......
-  }
-   */
 }
